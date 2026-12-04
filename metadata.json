@@ -1,0 +1,6 @@
+{
+  "name": "Fluently AI",
+  "description": "Personal AI English speaking coach with real-time voice conversation, instant grammar correction, pronunciation coaching, native expressions, Think in English visual studio, CEFR learning paths, vocabulary builder, and cloud progress sync.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

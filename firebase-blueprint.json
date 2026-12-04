@@ -1,0 +1,411 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated learner profile, preferences, CEFR level estimate, and aggregate speaking metrics.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the profile owner."
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Learner display name (1-80 chars)."
+        },
+        "email": {
+          "type": "string",
+          "description": "Optional email address (0-120 chars)."
+        },
+        "cefrLevel": {
+          "type": "string",
+          "enum": ["A1", "A2", "B1", "B2", "C1", "C2"],
+          "description": "Current objective CEFR proficiency estimate."
+        },
+        "targetGoal": {
+          "type": "string",
+          "description": "Primary speaking goal (1-80 chars)."
+        },
+        "preferredAccent": {
+          "type": "string",
+          "enum": ["US", "UK", "AU"],
+          "description": "Preferred English accent for TTS and listening practice."
+        },
+        "correctionMode": {
+          "type": "string",
+          "enum": ["GENTLE", "STRICT"],
+          "description": "Grammar correction mode during conversation."
+        },
+        "speakingSpeed": {
+          "type": "number",
+          "description": "TTS speaking rate between 0.5 and 1.5."
+        },
+        "indonesianHelpEnabled": {
+          "type": "boolean",
+          "description": "Whether Indonesian explanations are enabled when helpful."
+        },
+        "darkThemeEnabled": {
+          "type": "boolean",
+          "description": "Whether dark mode UI theme is enabled."
+        },
+        "onboardingCompleted": {
+          "type": "boolean",
+          "description": "Whether initial onboarding and level setup is complete."
+        },
+        "dailyGoalMinutes": {
+          "type": "integer",
+          "description": "Daily speaking practice target in minutes (5-120)."
+        },
+        "totalSpeakingMinutes": {
+          "type": "integer",
+          "description": "Cumulative speaking minutes logged."
+        },
+        "totalSessions": {
+          "type": "integer",
+          "description": "Cumulative speaking sessions completed."
+        },
+        "streakDays": {
+          "type": "integer",
+          "description": "Current consecutive daily practice streak."
+        },
+        "confidenceScore": {
+          "type": "integer",
+          "description": "Subjective self-reported speaking confidence (0-100)."
+        },
+        "fluencyScore": {
+          "type": "integer",
+          "description": "Objective AI fluency performance estimate (0-100)."
+        },
+        "grammarScore": {
+          "type": "integer",
+          "description": "Objective AI grammar performance estimate (0-100)."
+        },
+        "pronunciationScore": {
+          "type": "integer",
+          "description": "Estimated AI pronunciation coaching score (0-100)."
+        },
+        "lastPracticeDate": {
+          "type": "string",
+          "description": "Optional YYYY-MM-DD date string of last practice."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp (FieldValue.serverTimestamp()) when created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp (FieldValue.serverTimestamp()) when last updated."
+        }
+      },
+      "required": [
+        "userId",
+        "displayName",
+        "cefrLevel",
+        "targetGoal",
+        "preferredAccent",
+        "correctionMode",
+        "speakingSpeed",
+        "indonesianHelpEnabled",
+        "darkThemeEnabled",
+        "onboardingCompleted",
+        "dailyGoalMinutes",
+        "totalSpeakingMinutes",
+        "totalSessions",
+        "streakDays",
+        "confidenceScore",
+        "fluencyScore",
+        "grammarScore",
+        "pronunciationScore",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "PracticeSession": {
+      "title": "PracticeSession",
+      "description": "A speaking, scenario, pronunciation, listening, or Think-in-English practice session.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID."
+        },
+        "title": {
+          "type": "string",
+          "description": "Session title (1-120 chars)."
+        },
+        "mode": {
+          "type": "string",
+          "enum": ["VOICE_CHAT", "SCENARIO", "THINK_IN_ENGLISH", "PRONUNCIATION", "LISTENING", "ASSESSMENT"],
+          "description": "Practice mode identifier."
+        },
+        "scenarioId": {
+          "type": "string",
+          "description": "Optional scenario identifier (0-80 chars)."
+        },
+        "accent": {
+          "type": "string",
+          "enum": ["US", "UK", "AU"],
+          "description": "Accent used during session."
+        },
+        "durationMinutes": {
+          "type": "integer",
+          "description": "Session duration in minutes (0-300)."
+        },
+        "turnCount": {
+          "type": "integer",
+          "description": "Number of conversation turns (0-500)."
+        },
+        "fluencyScore": {
+          "type": "integer",
+          "description": "Fluency score (0-100)."
+        },
+        "grammarScore": {
+          "type": "integer",
+          "description": "Grammar score (0-100)."
+        },
+        "pronunciationScore": {
+          "type": "integer",
+          "description": "Estimated pronunciation coaching score (0-100)."
+        },
+        "summaryFeedback": {
+          "type": "string",
+          "description": "Actionable coaching summary (0-1000 chars)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp (FieldValue.serverTimestamp()) when created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp (FieldValue.serverTimestamp()) when last updated."
+        }
+      },
+      "required": [
+        "userId",
+        "title",
+        "mode",
+        "accent",
+        "durationMinutes",
+        "turnCount",
+        "fluencyScore",
+        "grammarScore",
+        "pronunciationScore",
+        "summaryFeedback",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ConversationTurn": {
+      "title": "ConversationTurn",
+      "description": "A single spoken or typed turn inside a practice session with optional grammar and pronunciation coaching.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID."
+        },
+        "role": {
+          "type": "string",
+          "enum": ["USER", "TUTOR"],
+          "description": "Speaker role."
+        },
+        "text": {
+          "type": "string",
+          "description": "Transcribed or spoken text (1-4000 chars)."
+        },
+        "correctedText": {
+          "type": "string",
+          "description": "Optional grammatically corrected sentence."
+        },
+        "naturalText": {
+          "type": "string",
+          "description": "Optional natural native-like expression."
+        },
+        "grammarExplanation": {
+          "type": "string",
+          "description": "Optional explanation of grammar/naturalness."
+        },
+        "pronunciationTip": {
+          "type": "string",
+          "description": "Optional estimated pronunciation tip."
+        },
+        "estimatedPronunciationScore": {
+          "type": "integer",
+          "description": "Estimated pronunciation coaching score (0-100)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp (FieldValue.serverTimestamp()) when created."
+        }
+      },
+      "required": [
+        "userId",
+        "role",
+        "text",
+        "estimatedPronunciationScore",
+        "createdAt"
+      ]
+    },
+    "VocabularyItem": {
+      "title": "VocabularyItem",
+      "description": "Saved vocabulary word or native phrase with spaced repetition metadata.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID."
+        },
+        "word": {
+          "type": "string",
+          "description": "English word or phrase (1-100 chars)."
+        },
+        "meaningEn": {
+          "type": "string",
+          "description": "English definition (1-400 chars)."
+        },
+        "meaningId": {
+          "type": "string",
+          "description": "Indonesian explanation (1-400 chars)."
+        },
+        "exampleSentence": {
+          "type": "string",
+          "description": "Natural example sentence (1-500 chars)."
+        },
+        "ipa": {
+          "type": "string",
+          "description": "Phonetic IPA guide (0-120 chars)."
+        },
+        "synonyms": {
+          "type": "array",
+          "description": "Up to 10 similar words or expressions."
+        },
+        "cefrLevel": {
+          "type": "string",
+          "enum": ["A1", "A2", "B1", "B2", "C1", "C2"],
+          "description": "CEFR difficulty level."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["NEW", "LEARNING", "MASTERED"],
+          "description": "Spaced repetition mastery status."
+        },
+        "reviewCount": {
+          "type": "integer",
+          "description": "Number of completed reviews (0-10000)."
+        },
+        "nextReviewEpochMs": {
+          "type": "integer",
+          "description": "Epoch milliseconds for next spaced repetition review."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp (FieldValue.serverTimestamp()) when created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp (FieldValue.serverTimestamp()) when last updated."
+        }
+      },
+      "required": [
+        "userId",
+        "word",
+        "meaningEn",
+        "meaningId",
+        "exampleSentence",
+        "ipa",
+        "synonyms",
+        "cefrLevel",
+        "status",
+        "reviewCount",
+        "nextReviewEpochMs",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "DailyActivity": {
+      "title": "DailyActivity",
+      "description": "Daily practice summary keyed by YYYY-MM-DD for analytics and streak tracking.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID."
+        },
+        "dateKey": {
+          "type": "string",
+          "description": "ISO date key YYYY-MM-DD (1-20 chars)."
+        },
+        "speakingMinutes": {
+          "type": "integer",
+          "description": "Minutes spoken on this date (0-1440)."
+        },
+        "sessionsCompleted": {
+          "type": "integer",
+          "description": "Sessions completed on this date (0-500)."
+        },
+        "vocabReviewed": {
+          "type": "integer",
+          "description": "Vocabulary cards reviewed on this date (0-1000)."
+        },
+        "fluencyScore": {
+          "type": "integer",
+          "description": "Average fluency score on this date (0-100)."
+        },
+        "grammarScore": {
+          "type": "integer",
+          "description": "Average grammar score on this date (0-100)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp (FieldValue.serverTimestamp()) when created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp (FieldValue.serverTimestamp()) when last updated."
+        }
+      },
+      "required": [
+        "userId",
+        "dateKey",
+        "speakingMinutes",
+        "sessionsCompleted",
+        "vocabReviewed",
+        "fluencyScore",
+        "grammarScore",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Per-user learner profile, tutor preferences, CEFR level, and summary metrics."
+    },
+    "/users/{userId}/sessions/{sessionId}": {
+      "schema": { "$ref": "#/entities/PracticeSession" },
+      "description": "User's practice session history."
+    },
+    "/users/{userId}/sessions/{sessionId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/ConversationTurn" },
+      "description": "Conversation turns with grammar and estimated pronunciation feedback."
+    },
+    "/users/{userId}/vocabulary/{vocabId}": {
+      "schema": { "$ref": "#/entities/VocabularyItem" },
+      "description": "User's cloud-synced vocabulary library with spaced repetition state."
+    },
+    "/users/{userId}/daily_activity/{dayId}": {
+      "schema": { "$ref": "#/entities/DailyActivity" },
+      "description": "User's daily speaking minutes and score trends."
+    }
+  }
+}
