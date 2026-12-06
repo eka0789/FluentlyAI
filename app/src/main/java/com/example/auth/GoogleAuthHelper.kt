@@ -9,7 +9,6 @@ import androidx.credentials.CredentialManager
 import androidx.credentials.CustomCredential
 import androidx.credentials.GetCredentialRequest
 import androidx.credentials.exceptions.GetCredentialCancellationException
-import com.example.R
 import com.google.android.libraries.identity.googleid.GetGoogleIdOption
 import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
@@ -55,12 +54,18 @@ fun attemptAutoSignIn(
         onAuthSuccess()
         return
     }
-    val clientId = try {
-        context.getString(R.string.default_web_client_id)
-    } catch (_: Exception) {
+    // Resolved dynamically because `default_web_client_id` is generated from google-services.json
+    // and is therefore absent when the Firebase config is not bundled (e.g. local/CI builds).
+    val clientIdResId = context.resources.getIdentifier(
+        "default_web_client_id",
+        "string",
+        context.packageName
+    )
+    if (clientIdResId == 0) {
         onUnauthenticated()
         return
     }
+    val clientId = context.getString(clientIdResId)
     val googleIdOption = GetGoogleIdOption.Builder()
         .setFilterByAuthorizedAccounts(true)
         .setServerClientId(clientId)
@@ -101,12 +106,18 @@ fun onGoogleSignInClicked(
     scope: CoroutineScope,
     onAuthCancelled: () -> Unit = {}
 ) {
-    val clientId = try {
-        context.getString(R.string.default_web_client_id)
-    } catch (_: Exception) {
+    // Resolved dynamically because `default_web_client_id` is generated from google-services.json
+    // and is therefore absent when the Firebase config is not bundled (e.g. local/CI builds).
+    val clientIdResId = context.resources.getIdentifier(
+        "default_web_client_id",
+        "string",
+        context.packageName
+    )
+    if (clientIdResId == 0) {
         onAuthError("Google Sign-In configuration missing: default_web_client_id not found.")
         return
     }
+    val clientId = context.getString(clientIdResId)
     val signInOption = GetSignInWithGoogleOption.Builder(serverClientId = clientId).build()
     // Single credential option per GetCredentialRequest for API 36 responsiveness
     val request = GetCredentialRequest.Builder()
