@@ -11,6 +11,10 @@
 [![Material 3](https://img.shields.io/badge/UI-Material%20Design%203-7C6BFF?style=for-the-badge&logo=materialdesign&logoColor=white)](https://m3.material.io)
 [![Firebase](https://img.shields.io/badge/Backend-Firebase%20AI%20Logic%20%26%20Firestore-FFCA28?style=for-the-badge&logo=firebase&logoColor=black)](https://firebase.google.com)
 
+[![Android CI](https://github.com/eka0789/FluentlyAI/actions/workflows/android.yml/badge.svg?branch=main)](https://github.com/eka0789/FluentlyAI/actions/workflows/android.yml)
+[![Latest release](https://img.shields.io/github/v/release/eka0789/FluentlyAI?label=release&color=7C6BFF)](https://github.com/eka0789/FluentlyAI/releases/latest)
+[![Download APK](https://img.shields.io/badge/Download-APK%20%C2%B7%20v1.0.0-3DDC84?logo=android&logoColor=white)](https://github.com/eka0789/FluentlyAI/releases/latest)
+
 *Speak English confidently, think directly in English, refine pronunciation and grammar in real time, and master natural native expressions through daily voice practice.*
 
 <br />
@@ -49,6 +53,41 @@
   </table>
   <sub><i>UI preview renders depicting the Fluently AI Android dark Material 3 interface.</i></sub>
 </div>
+
+---
+
+## Download & Install
+
+The signed release APK is published on **[GitHub Releases](https://github.com/eka0789/FluentlyAI/releases/latest)**.
+
+| Release | Artifact | Size | SHA-256 checksum |
+| :-- | :-- | --: | :-- |
+| **v1.0.0** | [`FluentlyAI-v1.0.0.apk`](https://github.com/eka0789/FluentlyAI/releases/download/v1.0.0/FluentlyAI-v1.0.0.apk) | 23.4 MB | `01340b9bd99052307b52e889c43e015ef6f04651d2ab61293fb34d9ddbe49927` |
+
+### Minimum requirements
+
+| Requirement | Value |
+| :-- | :-- |
+| Android version | **Android 7.0 (API 24)** or newer |
+| Target SDK | Android 16 (API 36) |
+| Architecture | Universal APK — `arm64-v8a`, `armeabi-v7a`, `x86_64` |
+| Google Play services | Required for Google Sign-In, Firestore and Firebase AI Logic |
+| Network | Internet connection required (AI coaching runs in the cloud) |
+| Storage | ~50 MB free |
+
+### Install (sideload)
+
+1. Download `FluentlyAI-v1.0.0.apk` from the [latest release](https://github.com/eka0789/FluentlyAI/releases/latest).
+2. On the phone, allow installation from this source when prompted (**Settings → Apps → Special access → Install unknown apps**).
+3. Open the downloaded file and tap **Install**.
+4. Launch **Fluently AI**, sign in with Google, and complete the short CEFR onboarding.
+
+Verify the download before installing (optional but recommended):
+
+```bash
+sha256sum FluentlyAI-v1.0.0.apk
+# 01340b9bd99052307b52e889c43e015ef6f04651d2ab61293fb34d9ddbe49927  FluentlyAI-v1.0.0.apk
+```
 
 ---
 
@@ -164,8 +203,8 @@ FIRESTORE_EMULATOR_HOST="127.0.0.1:8085" node --test firestore.test.js
 ## Getting Started
 
 ### Prerequisites
-- **Android Studio** (Ladybug or newer) with JDK 11+
-- **Android SDK** (`compileSdk 36`, `minSdk 24`)
+- **Android Studio** (Ladybug or newer) with **JDK 21** (`JAVA_HOME`)
+- **Android SDK** with `compileSdk 36` / `build-tools 36.1.0` (`ANDROID_HOME`, or `sdk.dir` in `local.properties`); `minSdk 24`
 - A configured **Firebase project** with **Authentication (Google Sign-In)**, **Cloud Firestore**, **Firebase AI Logic**, and **App Check** enabled (`app/google-services.json` and `res/values/firebase_applet_config.xml`)
 
 > **No client-side Gemini API key required:** Fluently AI routes all Gemini text and image requests securely through **Firebase AI Logic** with **App Check**, so no raw LLM API keys are embedded in the APK.
@@ -178,7 +217,45 @@ FIRESTORE_EMULATOR_HOST="127.0.0.1:8085" node --test firestore.test.js
 
 # Run local JVM unit tests
 ./gradlew :app:testDebugUnitTest
+
+# Build the signed release APK
+./gradlew :app:assembleRelease
 ```
+
+> `app/google-services.json` is not committed. Without it the app builds and installs, but Firebase-dependent features (Google Sign-In, cloud sync, AI coaching) stay disabled and the Google Services Gradle plugin only prints a warning.
+
+### Release signing
+
+Release builds read signing credentials from a local, **git-ignored** `keystore.properties` file (or from environment variables in CI). Keystores and passwords are never committed.
+
+```bash
+cp keystore.properties.example keystore.properties
+# storeFile=/absolute/path/to/fluently-release.jks
+# storePassword=…  keyAlias=upload  keyPassword=…
+./gradlew :app:assembleRelease
+# -> app/build/outputs/apk/release/app-release.apk
+```
+
+In CI the same values come from the environment: `KEYSTORE_PATH`, `STORE_PASSWORD`, `KEY_ALIAS`, `KEY_PASSWORD`.
+
+---
+
+## Releases
+
+Releases are built and published automatically by [`.github/workflows/release.yml`](.github/workflows/release.yml) whenever a `v*` tag is pushed; [`android.yml`](.github/workflows/android.yml) builds and tests every push and pull request to `main`.
+
+| Version | Date | Highlights |
+| :-- | :-- | :-- |
+| **v1.0.0** | 2026-12-06 | First public APK: AI voice coach, 3-version grammar polish, Think-in-English scene studio, pronunciation coach, SRS vocabulary and CEFR progress analytics. |
+
+Publishing a new version:
+
+```bash
+git tag -a v1.0.1 -m "FluentlyAI v1.0.1"
+git push origin v1.0.1
+```
+
+The workflow needs the repository secrets `KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`, `KEY_ALIAS` and `KEY_PASSWORD`.
 
 ---
 
