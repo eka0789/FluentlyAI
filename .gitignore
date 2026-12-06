@@ -17,3 +17,17 @@ local.properties
 .env
 debug.keystore
 *-debug.log
+
+# Release signing material — never commit keys or their passwords
+/keystore.properties
+*.jks
+*.keystore
+
+# Firebase configuration (project-specific identifiers)
+google-services.json
+
+# Build outputs
+/app/build
+*.apk
+*.aab
+captures/

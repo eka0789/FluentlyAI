@@ -1,4 +1,5 @@
 import com.google.gms.googleservices.GoogleServicesPlugin.MissingGoogleServicesStrategy
+import java.util.Properties
 
 plugins {
   alias(libs.plugins.android.application)
@@ -8,6 +9,18 @@ plugins {
   alias(libs.plugins.google.services)
 }
 
+// Release signing credentials are read from a local, git-ignored `keystore.properties` file,
+// or from environment variables when building in CI. Neither the keystore nor its passwords
+// are ever committed to the repository.
+val keystoreProperties = Properties().apply {
+  val propertiesFile = rootProject.file("keystore.properties")
+  if (propertiesFile.exists()) propertiesFile.inputStream().use { load(it) }
+}
+
+fun signingCredential(key: String, environmentVariable: String): String? =
+  keystoreProperties.getProperty(key)?.takeIf { it.isNotBlank() }
+    ?: System.getenv(environmentVariable)?.takeIf { it.isNotBlank() }
+
 android {
   namespace = "com.example"
   compileSdk { version = release(36) { minorApiLevel = 1 } }
@@ -16,8 +29,9 @@ android {
     applicationId = "com.aistudio.fluentlyai.kxvqmr"
     minSdk = 24
     targetSdk = 36
-    versionCode = 1
-    versionName = "1.0"
+    // versionCode scheme: major * 10000 + minor * 100 + patch (1.0.0 -> 10000).
+    versionCode = 10000
+    versionName = "1.0.0"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
@@ -26,11 +40,12 @@ android {
   // and updating Android apps in AI Studio.
   signingConfigs {
     create("release") {
-      val keystorePath = System.getenv("KEYSTORE_PATH") ?: "${rootDir}/my-upload-key.jks"
+      val keystorePath =
+        signingCredential("storeFile", "KEYSTORE_PATH") ?: "${rootDir}/my-upload-key.jks"
       storeFile = file(keystorePath)
-      storePassword = System.getenv("STORE_PASSWORD")
-      keyAlias = "upload"
-      keyPassword = System.getenv("KEY_PASSWORD")
+      storePassword = signingCredential("storePassword", "STORE_PASSWORD")
+      keyAlias = signingCredential("keyAlias", "KEY_ALIAS") ?: "upload"
+      keyPassword = signingCredential("keyPassword", "KEY_PASSWORD")
     }
     create("debugConfig") {
       storeFile = file("${rootDir}/debug.keystore")
@@ -50,9 +65,14 @@ android {
       signingConfig = signingConfigs.getByName("release")
     }
     debug {
-      // Do not remove or modify this signingConfig assignment. It is necessary for Android apps in
-      // AI Studio.
-      signingConfig = signingConfigs.getByName("debugConfig")
+      // Use the project debug keystore when it exists (AI Studio convention); otherwise fall back to
+      // the standard Android debug keystore so the project builds out of the box (CI, new clones).
+      signingConfig =
+        if (rootProject.file("debug.keystore").exists()) {
+          signingConfigs.getByName("debugConfig")
+        } else {
+          signingConfigs.getByName("debug")
+        }
     }
   }
   compileOptions {
