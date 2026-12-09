@@ -62,7 +62,7 @@ The signed release APK is published on **[GitHub Releases](https://github.com/ek
 
 | Release | Artifact | Size | SHA-256 checksum |
 | :-- | :-- | --: | :-- |
-| **v1.0.1** | [`FluentlyAI-v1.0.1.apk`](https://github.com/eka0789/FluentlyAI/releases/download/v1.0.1/FluentlyAI-v1.0.1.apk) | 23.4 MB | `f08a2e9d16ff673c1558b8f2506a946ce5ce0cfd67ff167c9b1b65f69b331e53` |
+| **v1.0.1** | [`FluentlyAI-v1.0.1.apk`](https://github.com/eka0789/FluentlyAI/releases/download/v1.0.1/FluentlyAI-v1.0.1.apk) | 23.0 MB | `1cf58c710e29053b369585647b4cbc2b98cc09f0adc9f745357307004bf37475` |
 | **v1.0.0** | [`FluentlyAI-v1.0.0.apk`](https://github.com/eka0789/FluentlyAI/releases/download/v1.0.0/FluentlyAI-v1.0.0.apk) | 23.4 MB | `01340b9bd99052307b52e889c43e015ef6f04651d2ab61293fb34d9ddbe49927` |
 
 ### Minimum requirements
@@ -87,7 +87,7 @@ Verify the download before installing (optional but recommended):
 
 ```bash
 sha256sum FluentlyAI-v1.0.1.apk
-# f08a2e9d16ff673c1558b8f2506a946ce5ce0cfd67ff167c9b1b65f69b331e53  FluentlyAI-v1.0.1.apk
+# 1cf58c710e29053b369585647b4cbc2b98cc09f0adc9f745357307004bf37475  FluentlyAI-v1.0.1.apk
 ```
 
 ---
