@@ -63,14 +63,14 @@ fun configureAppCheck(context: Context, intent: Intent?) {
             )
             Log.d(TAG, "DebugAppCheckProviderFactory installed.")
         } else {
-            val siteKey = context.getString(R.string.recaptcha_site_key)
+            val siteKey = context.getString(R.string.recaptcha_site_key).trim()
             if (siteKey.isNotBlank()) {
                 FirebaseAppCheck.getInstance().installAppCheckProviderFactory(
                     RecaptchaAppCheckProviderFactory.getInstance(siteKey)
                 )
                 Log.d(TAG, "RecaptchaAppCheckProviderFactory installed.")
             } else {
-                Log.e(TAG, "recaptcha_site_key resource string is blank.")
+                Log.i(TAG, "recaptcha_site_key is empty; skipping App Check provider installation.")
             }
         }
     } catch (e: Exception) {
