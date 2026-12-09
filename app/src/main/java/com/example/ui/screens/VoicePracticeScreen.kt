@@ -32,6 +32,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Send
+import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.BookmarkAdd
@@ -43,7 +44,6 @@ import androidx.compose.material.icons.rounded.MicOff
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Save
 import androidx.compose.material.icons.rounded.Stop
-import androidx.compose.material.icons.rounded.VolumeUp
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -58,6 +58,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -199,6 +200,12 @@ private fun VoiceConversationContent(
         }
     }
 
+    DisposableEffect(Unit) {
+        onDispose {
+            viewModel.speechController.stopListening()
+        }
+    }
+
     Column(modifier = Modifier.fillMaxSize()) {
         // Quick Controls Bar (Accent, Correction Mode, Save & Reset)
         Row(
@@ -219,7 +226,7 @@ private fun VoiceConversationContent(
                     viewModel.updatePreference(mapOf("preferredAccent" to next.code))
                 },
                 label = { Text("Accent: ${accent.shortLabel}") },
-                leadingIcon = { Icon(Icons.Rounded.VolumeUp, null, Modifier.size(16.dp)) }
+                leadingIcon = { Icon(Icons.AutoMirrored.Rounded.VolumeUp, null, Modifier.size(16.dp)) }
             )
             AssistChip(
                 onClick = {
@@ -236,7 +243,8 @@ private fun VoiceConversationContent(
             )
             AssistChip(
                 onClick = { viewModel.completeAndSaveVoiceSession() },
-                label = { Text("Save Session") },
+                enabled = !voiceState.isSavingSession,
+                label = { Text(if (voiceState.isSavingSession) "Saving..." else "Save Session") },
                 leadingIcon = { Icon(Icons.Rounded.Save, null, Modifier.size(16.dp)) },
                 modifier = Modifier.testTag("save_voice_session_chip")
             )
@@ -550,7 +558,7 @@ private fun ConversationTurnCard(
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
                                         Icon(
-                                            Icons.Rounded.VolumeUp,
+                                            Icons.AutoMirrored.Rounded.VolumeUp,
                                             contentDescription = "Replay AI response",
                                             tint = MaterialTheme.colorScheme.onPrimaryContainer,
                                             modifier = Modifier.size(14.dp)

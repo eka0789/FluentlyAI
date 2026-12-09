@@ -320,8 +320,8 @@ object FluentlyCatalog {
             title = "Rhythm & Multi-Syllable Word Stress",
             targetSound = "Primary Stress Contrast",
             indonesianNote = "English is stress-timed, not syllable-timed. Make the stressed syllable longer, louder, and slightly higher in pitch.",
-            practiceSentence = "Our DE-vel-op-ment team de-LI-vered an in-ter-NA-tion-al PRO-duct.",
-            phoneticBreakdown = "/dɪˈveləpmənt · dɪˈlɪvərd · ˌɪntərˈnæʃənl · ˈprɑːdʌkt/",
+            practiceSentence = "Our development team delivered an international product.",
+            phoneticBreakdown = "de-VEL-op-ment · de-LI-vered · in-ter-NA-tion-al · PRO-duct · /dɪˈveləpmənt · dɪˈlɪvərd · ˌɪntərˈnæʃənl · ˈprɑːdʌkt/",
             stressWords = listOf("deVELopment", "deLIVered", "interNAtional", "PROduct")
         ),
         PronunciationDrill(

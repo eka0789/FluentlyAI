@@ -13,7 +13,7 @@
 
 [![Android CI](https://github.com/eka0789/FluentlyAI/actions/workflows/android.yml/badge.svg?branch=main)](https://github.com/eka0789/FluentlyAI/actions/workflows/android.yml)
 [![Latest release](https://img.shields.io/github/v/release/eka0789/FluentlyAI?label=release&color=7C6BFF)](https://github.com/eka0789/FluentlyAI/releases/latest)
-[![Download APK](https://img.shields.io/badge/Download-APK%20%C2%B7%20v1.0.0-3DDC84?logo=android&logoColor=white)](https://github.com/eka0789/FluentlyAI/releases/latest)
+[![Download APK](https://img.shields.io/badge/Download-APK%20%C2%B7%20v1.0.1-3DDC84?logo=android&logoColor=white)](https://github.com/eka0789/FluentlyAI/releases/latest)
 
 *Speak English confidently, think directly in English, refine pronunciation and grammar in real time, and master natural native expressions through daily voice practice.*
 
@@ -246,16 +246,17 @@ Releases are built and published automatically by [`.github/workflows/release.ym
 
 | Version | Date | Highlights |
 | :-- | :-- | :-- |
+| **v1.0.1** | 2026-12-09 | Security & PII redaction in error diagnostics, startup resilience without `google-services.json`, accurate streak & daily activity tracking, hardened AI JSON parser, ViewModel concurrency guards, zero compiler warnings, and 25 automated tests. |
 | **v1.0.0** | 2026-12-06 | First public APK: AI voice coach, 3-version grammar polish, Think-in-English scene studio, pronunciation coach, SRS vocabulary and CEFR progress analytics. |
 
 Publishing a new version:
 
 ```bash
-git tag -a v1.0.1 -m "FluentlyAI v1.0.1"
-git push origin v1.0.1
+git tag -a v1.0.2 -m "FluentlyAI v1.0.2"
+git push origin v1.0.2
 ```
 
-The workflow needs the repository secrets `KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`, `KEY_ALIAS` and `KEY_PASSWORD`.
+The workflow needs the repository secrets `KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`, `KEY_ALIAS` and `KEY_PASSWORD` (plus optional `GOOGLE_SERVICES_JSON_BASE64` so CI release APKs bundle Firebase configuration without committing `app/google-services.json`).
 
 ---
 

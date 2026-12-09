@@ -36,6 +36,7 @@ import com.example.data.speech.SpeechCoachController
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.FirebaseFirestoreException
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -85,6 +86,8 @@ data class VoiceSessionUiState(
     val fluencyScores: List<Int> = emptyList(),
     val grammarScores: List<Int> = emptyList(),
     val pronunciationScores: List<Int> = emptyList(),
+    val isSavingSession: Boolean = false,
+    val savedAtUserTurnCount: Int = 0,
     val sessionSavedNotice: String? = null
 )
 
@@ -151,7 +154,7 @@ class FluentlyViewModel(
         .catch { error ->
             val root = unwrapFirestoreError(error)
             Log.w(TAG, "Profile stream error", root)
-            emit(DataUiState.Error(root.message ?: "Failed to load profile"))
+            emit(DataUiState.Error("Failed to load profile. Check your connection and try again."))
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), DataUiState.Loading)
 
@@ -160,7 +163,7 @@ class FluentlyViewModel(
         .catch { error ->
             val root = unwrapFirestoreError(error)
             Log.w(TAG, "Sessions stream error", root)
-            emit(DataUiState.Error(root.message ?: "Failed to load practice sessions"))
+            emit(DataUiState.Error("Failed to load practice sessions."))
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), DataUiState.Loading)
 
@@ -169,7 +172,7 @@ class FluentlyViewModel(
         .catch { error ->
             val root = unwrapFirestoreError(error)
             Log.w(TAG, "Vocabulary stream error", root)
-            emit(DataUiState.Error(root.message ?: "Failed to load vocabulary"))
+            emit(DataUiState.Error("Failed to load vocabulary library."))
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), DataUiState.Loading)
 
@@ -178,7 +181,7 @@ class FluentlyViewModel(
         .catch { error ->
             val root = unwrapFirestoreError(error)
             Log.w(TAG, "Daily activity stream error", root)
-            emit(DataUiState.Error(root.message ?: "Failed to load daily analytics"))
+            emit(DataUiState.Error("Failed to load daily analytics."))
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), DataUiState.Loading)
 
@@ -203,12 +206,20 @@ class FluentlyViewModel(
     private val _isGeneratingVocabPack = MutableStateFlow(false)
     val isGeneratingVocabPack: StateFlow<Boolean> = _isGeneratingVocabPack.asStateFlow()
 
+    private var activeVoiceTurnJob: Job? = null
+    private var imageGenJob: Job? = null
+    private var thinkEvalJob: Job? = null
+    private var pronunciationJob: Job? = null
+    private var listeningJob: Job? = null
+
     init {
         viewModelScope.launch {
             repository.ensureUserProfile(currentUserId, initialDisplayName, initialEmail)
         }
         startNewVoiceSession(scenario = null)
     }
+
+    fun todayDateKey(): String = repository.todayDateKey()
 
     fun clearToast() {
         _actionToast.value = null
@@ -254,7 +265,9 @@ class FluentlyViewModel(
     // --- VOICE CONVERSATION & REAL-LIFE SCENARIOS ---
 
     fun startNewVoiceSession(scenario: Scenario?) {
+        activeVoiceTurnJob?.cancel()
         speechController.stopSpeaking()
+        speechController.stopListening()
         val opening = scenario?.openingLine
             ?: "Hey! Good to see you. What's been on your mind today, or is there a topic you'd like to practice talking through in English?"
 
@@ -314,7 +327,8 @@ class FluentlyViewModel(
             )
         }
 
-        viewModelScope.launch {
+        activeVoiceTurnJob?.cancel()
+        activeVoiceTurnJob = viewModelScope.launch {
             try {
                 // Lazily create Firestore session document on first user turn
                 var sessionId = currentState.activeSessionId
@@ -428,9 +442,14 @@ class FluentlyViewModel(
 
     fun completeAndSaveVoiceSession() {
         val state = _voiceState.value
+        if (state.isSavingSession) return
         val userTurns = state.messages.count { it.isUser }
         if (userTurns == 0) {
             _actionToast.value = "Speak or send at least one turn before saving the session."
+            return
+        }
+        if (userTurns <= state.savedAtUserTurnCount) {
+            _actionToast.value = "Session already saved. Keep speaking or start a new chat!"
             return
         }
         val elapsedMins = ((System.currentTimeMillis() - state.sessionStartedAtMs) / 60_000L).coerceAtLeast(1L)
@@ -439,33 +458,48 @@ class FluentlyViewModel(
         val avgPron = if (state.pronunciationScores.isNotEmpty()) state.pronunciationScores.average().toInt() else 75
         val profile = currentProfileOrDefault()
 
+        _voiceState.update { it.copy(isSavingSession = true) }
         viewModelScope.launch {
-            state.activeSessionId?.let { sid ->
-                repository.updateSessionSummary(
+            try {
+                state.activeSessionId?.let { sid ->
+                    repository.updateSessionSummary(
+                        userId = currentUserId,
+                        sessionId = sid,
+                        durationMinutes = elapsedMins,
+                        turnCount = state.messages.size.toLong(),
+                        fluencyScore = avgFluency,
+                        grammarScore = avgGrammar,
+                        pronunciationScore = avgPron,
+                        summaryFeedback = "Completed $userTurns speaking turns. Fluency $avgFluency%, Grammar $avgGrammar%, Est. Pronunciation $avgPron%."
+                    )
+                }
+                val metricRes = repository.recordSessionCompletionMetrics(
                     userId = currentUserId,
-                    sessionId = sid,
-                    durationMinutes = elapsedMins,
-                    turnCount = state.messages.size.toLong(),
+                    currentProfile = profile,
+                    addedMinutes = elapsedMins,
                     fluencyScore = avgFluency,
                     grammarScore = avgGrammar,
-                    pronunciationScore = avgPron,
-                    summaryFeedback = "Completed $userTurns speaking turns. Fluency $avgFluency%, Grammar $avgGrammar%, Est. Pronunciation $avgPron%."
+                    pronunciationScore = avgPron
                 )
-            }
-            val metricRes = repository.recordSessionCompletionMetrics(
-                userId = currentUserId,
-                currentProfile = profile,
-                addedMinutes = elapsedMins,
-                fluencyScore = avgFluency,
-                grammarScore = avgGrammar,
-                pronunciationScore = avgPron
-            )
-            if (metricRes.isSuccess) {
-                _voiceState.update {
-                    it.copy(sessionSavedNotice = "Session saved! +$elapsedMins min logged to your streak.")
+                if (metricRes.isSuccess) {
+                    _voiceState.update {
+                        it.copy(
+                            isSavingSession = false,
+                            savedAtUserTurnCount = userTurns,
+                            sessionSavedNotice = "Session saved! +$elapsedMins min logged to your streak."
+                        )
+                    }
+                    _actionToast.value = "Session saved to your cloud progress!"
+                } else {
+                    _voiceState.update { it.copy(isSavingSession = false) }
+                    _actionToast.value = "Could not update session analytics."
                 }
-                _actionToast.value = "Session saved to your cloud progress!"
-            } else {
+            } catch (e: CancellationException) {
+                _voiceState.update { it.copy(isSavingSession = false) }
+                throw e
+            } catch (e: Exception) {
+                Log.e(TAG, "Failed to save voice session", e)
+                _voiceState.update { it.copy(isSavingSession = false) }
                 _actionToast.value = "Could not update session analytics."
             }
         }
@@ -474,10 +508,12 @@ class FluentlyViewModel(
     // --- THINK IN ENGLISH & RUNTIME AI SCENE IMAGE STUDIO ---
 
     fun selectThinkPrompt(prompt: ThinkPrompt) {
+        thinkEvalJob?.cancel()
         _thinkState.update {
             it.copy(
                 selectedPrompt = prompt,
                 customScenePrompt = prompt.defaultScenePrompt,
+                isEvaluating = false,
                 evaluationResult = null,
                 evaluationError = null
             )
@@ -504,8 +540,18 @@ class FluentlyViewModel(
         _thinkState.update { it.copy(userResponseText = text) }
     }
 
+    fun appendThinkUserResponse(spokenText: String) {
+        val cleaned = spokenText.trim()
+        if (cleaned.isEmpty()) return
+        _thinkState.update { state ->
+            val combined = if (state.userResponseText.isBlank()) cleaned else "${state.userResponseText.trimEnd()} $cleaned"
+            state.copy(userResponseText = combined)
+        }
+    }
+
     fun generateThinkSceneImage() {
         val state = _thinkState.value
+        if (state.imageState is ImageGenUiState.Loading) return
         val prompt = state.customScenePrompt.trim()
         if (prompt.isEmpty()) {
             _thinkState.update {
@@ -514,7 +560,8 @@ class FluentlyViewModel(
             return
         }
 
-        viewModelScope.launch {
+        imageGenJob?.cancel()
+        imageGenJob = viewModelScope.launch {
             _thinkState.update { it.copy(imageState = ImageGenUiState.Loading) }
             try {
                 val bitmap = aiService.generateSceneImage(
@@ -554,7 +601,8 @@ class FluentlyViewModel(
         val profile = currentProfileOrDefault()
         val bitmap = (state.imageState as? ImageGenUiState.Success)?.bitmap
 
-        viewModelScope.launch {
+        thinkEvalJob?.cancel()
+        thinkEvalJob = viewModelScope.launch {
             _thinkState.update { it.copy(isEvaluating = true, evaluationError = null) }
             try {
                 val result = aiService.evaluateThinkInEnglish(
@@ -614,16 +662,18 @@ class FluentlyViewModel(
     // --- PRONUNCIATION COACH ---
 
     fun selectPronunciationDrill(drill: PronunciationDrill) {
+        pronunciationJob?.cancel()
         _pronunciationState.value = PronunciationUiState(selectedDrill = drill)
     }
 
     fun evaluatePronunciationAttempt(spokenText: String) {
         val cleaned = spokenText.trim()
-        if (cleaned.isEmpty()) return
+        if (cleaned.isEmpty() || _pronunciationState.value.isEvaluating) return
         val drill = _pronunciationState.value.selectedDrill
         val profile = currentProfileOrDefault()
 
-        viewModelScope.launch {
+        pronunciationJob?.cancel()
+        pronunciationJob = viewModelScope.launch {
             _pronunciationState.update {
                 it.copy(capturedTranscript = cleaned, isEvaluating = true, errorMessage = null)
             }
@@ -678,7 +728,8 @@ class FluentlyViewModel(
         val cefr = CefrLevel.fromCode(profile.cefrLevel)
         val accent = EnglishAccent.fromCode(profile.preferredAccent)
 
-        viewModelScope.launch {
+        listeningJob?.cancel()
+        listeningJob = viewModelScope.launch {
             _listeningState.update {
                 it.copy(
                     selectedTopic = topic,
@@ -796,6 +847,7 @@ class FluentlyViewModel(
 
     fun submitCefrAssessment() {
         val state = _assessmentState.value
+        if (state.isEvaluating) return
         if (state.answers.any { it.trim().length < 10 }) {
             _assessmentState.update {
                 it.copy(errorMessage = "Please answer all 3 prompts with at least a short sentence each for an accurate CEFR estimate.")

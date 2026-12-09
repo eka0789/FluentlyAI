@@ -14,7 +14,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Logout
@@ -313,7 +313,10 @@ fun ProgressScreen(
 
         if (sessions.isNotEmpty()) {
             item { Text("Session History", style = MaterialTheme.typography.titleMedium) }
-            items(sessions.take(8), key = { it.id.ifBlank { it.title + it.turnCount } }) { session ->
+            itemsIndexed(
+                sessions.take(8),
+                key = { index, session -> session.id.ifBlank { "history_${index}_${session.title}" } }
+            ) { _, session ->
                 Card(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(14.dp),

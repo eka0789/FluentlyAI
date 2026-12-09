@@ -23,9 +23,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.Login
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.GraphicEq
-import androidx.compose.material.icons.rounded.Login
 import androidx.compose.material.icons.rounded.Psychology
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -70,7 +70,8 @@ import com.example.ui.theme.SoftViolet
 
 @Composable
 fun AuthScreen(
-    onAuthSuccess: () -> Unit
+    onAuthSuccess: () -> Unit,
+    firebaseConfigured: Boolean = true
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -80,14 +81,16 @@ fun AuthScreen(
     var errorMessage by remember { mutableStateOf<String?>(null) }
 
     // Silent auto-sign-in attempt on startup using GetGoogleIdOption (single option request)
-    LaunchedEffect(Unit) {
-        attemptAutoSignIn(
-            context = context,
-            credentialManager = credentialManager,
-            onAuthSuccess = onAuthSuccess,
-            onUnauthenticated = { /* Show interactive Sign in with Google button */ },
-            scope = scope
-        )
+    LaunchedEffect(firebaseConfigured) {
+        if (firebaseConfigured) {
+            attemptAutoSignIn(
+                context = context,
+                credentialManager = credentialManager,
+                onAuthSuccess = onAuthSuccess,
+                onUnauthenticated = { /* Show interactive Sign in with Google button */ },
+                scope = scope
+            )
+        }
     }
 
     Box(
@@ -200,12 +203,23 @@ fun AuthScreen(
                     .padding(top = 24.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
+                if (!firebaseConfigured) {
+                    StatusBannerCard(
+                        text = "Firebase config (google-services.json) is not bundled in this build. Add google-services.json to enable Google Sign-In & AI coaching.",
+                        isError = true
+                    )
+                }
+
                 if (errorMessage != null) {
                     StatusBannerCard(text = errorMessage!!, isError = true)
                 }
 
                 Button(
                     onClick = {
+                        if (!firebaseConfigured) {
+                            errorMessage = "Firebase configuration (google-services.json) is required to sign in."
+                            return@Button
+                        }
                         errorMessage = null
                         isLoading = true
                         onGoogleSignInClicked(
@@ -225,7 +239,7 @@ fun AuthScreen(
                             }
                         )
                     },
-                    enabled = !isLoading,
+                    enabled = !isLoading && firebaseConfigured,
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(56.dp)
@@ -246,7 +260,7 @@ fun AuthScreen(
                         Text("Signing in...", style = MaterialTheme.typography.labelLarge)
                     } else {
                         Icon(
-                            imageVector = Icons.Rounded.Login,
+                            imageVector = Icons.AutoMirrored.Rounded.Login,
                             contentDescription = "Sign in with Google",
                             modifier = Modifier.size(20.dp)
                         )

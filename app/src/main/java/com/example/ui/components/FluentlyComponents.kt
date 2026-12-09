@@ -25,11 +25,11 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.RecordVoiceOver
-import androidx.compose.material.icons.rounded.VolumeUp
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -329,7 +329,7 @@ fun PronunciationFeedbackCard(
                             label = { Text(word, style = MaterialTheme.typography.labelSmall) },
                             leadingIcon = {
                                 Icon(
-                                    Icons.Rounded.VolumeUp,
+                                    Icons.AutoMirrored.Rounded.VolumeUp,
                                     contentDescription = "Hear word $word",
                                     modifier = Modifier.size(14.dp)
                                 )
@@ -370,7 +370,7 @@ fun PronunciationFeedbackCard(
                         }
                         IconButton(onClick = { onSpeakPhrase(estimate.practicePhrase) }) {
                             Icon(
-                                Icons.Rounded.VolumeUp,
+                                Icons.AutoMirrored.Rounded.VolumeUp,
                                 contentDescription = "Play example pronunciation",
                                 tint = MaterialTheme.colorScheme.primary
                             )

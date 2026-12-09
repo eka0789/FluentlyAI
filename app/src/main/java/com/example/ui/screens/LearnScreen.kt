@@ -17,10 +17,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.BookmarkAdd
 import androidx.compose.material.icons.rounded.CheckCircle
@@ -31,7 +32,6 @@ import androidx.compose.material.icons.rounded.School
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
-import androidx.compose.material.icons.rounded.VolumeUp
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -153,7 +153,7 @@ private fun NativeExpressionsContent(viewModel: FluentlyViewModel) {
                 }
             }
         }
-        items(filtered, key = { it.id }) { exp ->
+        itemsIndexed(filtered, key = { index, exp -> exp.id.ifBlank { "exp_${index}_${exp.naturalPhrase}" } }) { _, exp ->
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(18.dp),
@@ -182,7 +182,7 @@ private fun NativeExpressionsContent(viewModel: FluentlyViewModel) {
                         }
                         Row {
                             IconButton(onClick = { viewModel.speakText(exp.naturalPhrase) }) {
-                                Icon(Icons.Rounded.VolumeUp, contentDescription = "Hear expression", tint = MintCyan)
+                                Icon(Icons.AutoMirrored.Rounded.VolumeUp, contentDescription = "Hear expression", tint = MintCyan)
                             }
                             IconButton(
                                 onClick = {
@@ -334,7 +334,7 @@ private fun VocabularySrsContent(
 
                 // Interactive Flashcard Review Deck
                 if (allItems.isNotEmpty()) {
-                    val safeIdx = flashcardIndex % allItems.size
+                    val safeIdx = Math.floorMod(flashcardIndex, allItems.size)
                     val cardItem = allItems[safeIdx]
                     item {
                         Card(
@@ -363,7 +363,7 @@ private fun VocabularySrsContent(
                                         color = MaterialTheme.colorScheme.onPrimaryContainer
                                     )
                                     IconButton(onClick = { viewModel.speakText(cardItem.word) }) {
-                                        Icon(Icons.Rounded.VolumeUp, contentDescription = "Speak word")
+                                        Icon(Icons.AutoMirrored.Rounded.VolumeUp, contentDescription = "Speak word")
                                     }
                                 }
                                 Text(
@@ -440,7 +440,7 @@ private fun VocabularySrsContent(
                         }
                     }
                 } else {
-                    items(filtered, key = { it.id.ifBlank { it.word } }) { item ->
+                    itemsIndexed(filtered, key = { index, item -> item.id.ifBlank { "vocab_${index}_${item.word}" } }) { _, item ->
                         Card(
                             modifier = Modifier.fillMaxWidth(),
                             shape = RoundedCornerShape(16.dp),
@@ -466,7 +466,7 @@ private fun VocabularySrsContent(
                                     }
                                     Row {
                                         IconButton(onClick = { viewModel.speakText(item.word) }) {
-                                            Icon(Icons.Rounded.VolumeUp, contentDescription = "Hear ${item.word}")
+                                            Icon(Icons.AutoMirrored.Rounded.VolumeUp, contentDescription = "Hear ${item.word}")
                                         }
                                         IconButton(onClick = { viewModel.deleteVocabularyCard(item.id) }) {
                                             Icon(Icons.Rounded.DeleteOutline, contentDescription = "Delete ${item.word}", tint = CoralRose)

@@ -23,6 +23,7 @@ class SpeechCoachController(private val appContext: Context) {
     private var tts: TextToSpeech? = null
     private var ttsReady = false
     private var speechRecognizer: SpeechRecognizer? = null
+    private var userStoppedListening = false
 
     private val _isListening = MutableStateFlow(false)
     val isListening: StateFlow<Boolean> = _isListening.asStateFlow()
@@ -73,7 +74,7 @@ class SpeechCoachController(private val appContext: Context) {
     private fun localeForAccent(accent: EnglishAccent): Locale = when (accent) {
         EnglishAccent.US -> Locale.US
         EnglishAccent.UK -> Locale.UK
-        EnglishAccent.AU -> Locale("en", "AU")
+        EnglishAccent.AU -> Locale.forLanguageTag("en-AU")
     }
 
     fun speak(
@@ -90,7 +91,9 @@ class SpeechCoachController(private val appContext: Context) {
             }
             tts?.setSpeechRate(speed.coerceIn(0.6f, 1.4f))
             tts?.setPitch(1.0f)
-            tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, UUID.randomUUID().toString())
+            val maxLen = TextToSpeech.getMaxSpeechInputLength().coerceAtLeast(1000)
+            val safeText = text.take(maxLen)
+            tts?.speak(safeText, TextToSpeech.QUEUE_FLUSH, null, UUID.randomUUID().toString())
         } catch (e: Exception) {
             Log.e(TAG, "TTS speak failed", e)
             _isSpeaking.value = false
@@ -117,6 +120,7 @@ class SpeechCoachController(private val appContext: Context) {
     ) {
         stopSpeaking()
         _speechError.value = null
+        userStoppedListening = false
 
         if (!isRecognitionAvailable) {
             _speechError.value = "On-device speech recognition isn't available on this device. You can type your English response below."
@@ -151,6 +155,16 @@ class SpeechCoachController(private val appContext: Context) {
                     override fun onError(error: Int) {
                         _isListening.value = false
                         _micRmsLevel.value = 0f
+                        val wasUserStopped = userStoppedListening
+                        userStoppedListening = false
+                        if (wasUserStopped && (
+                                error == SpeechRecognizer.ERROR_NO_MATCH ||
+                                    error == SpeechRecognizer.ERROR_CLIENT ||
+                                    error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT
+                                )
+                        ) {
+                            return
+                        }
                         _speechError.value = when (error) {
                             SpeechRecognizer.ERROR_NO_MATCH -> "I didn't catch that—try speaking a bit closer to the mic."
                             SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> "No speech detected. Tap the microphone whenever you're ready."
@@ -164,6 +178,7 @@ class SpeechCoachController(private val appContext: Context) {
                     override fun onResults(results: Bundle?) {
                         _isListening.value = false
                         _micRmsLevel.value = 0f
+                        userStoppedListening = false
                         val matches = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
                         val text = matches?.firstOrNull()?.trim().orEmpty()
                         _partialTranscript.value = ""
@@ -209,6 +224,7 @@ class SpeechCoachController(private val appContext: Context) {
     }
 
     fun stopListening() {
+        userStoppedListening = true
         try {
             speechRecognizer?.stopListening()
         } catch (e: Exception) {

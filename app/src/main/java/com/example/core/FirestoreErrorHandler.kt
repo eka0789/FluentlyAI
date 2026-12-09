@@ -16,6 +16,42 @@ enum class OperationType(val value: String) {
     WRITE("write"),
 }
 
+internal fun formatSafeFirestoreDiagnostic(
+    rootError: Throwable,
+    operationType: OperationType,
+    path: String?,
+    isSignedIn: Boolean,
+    providerIds: List<String>
+): String {
+    val errorCode = (rootError as? FirebaseFirestoreException)?.code?.name
+    val errorInfoJson = JSONObject().apply {
+        put("errorType", rootError::class.java.simpleName.ifBlank { "Exception" })
+        if (errorCode != null) put("errorCode", errorCode)
+        put("operationType", operationType.value)
+        put("path", path)
+        put("isSignedIn", isSignedIn)
+        put("providerIds", JSONArray(providerIds))
+    }
+    return errorInfoJson.toString()
+}
+
+internal fun toUserSafeFirestoreMessage(rootError: Throwable): String {
+    val fsCode = (rootError as? FirebaseFirestoreException)?.code
+    return when (fsCode) {
+        FirebaseFirestoreException.Code.PERMISSION_DENIED,
+        FirebaseFirestoreException.Code.UNAUTHENTICATED ->
+            "Access denied. Please sign in again."
+        FirebaseFirestoreException.Code.UNAVAILABLE ->
+            "Cloud service temporarily unavailable. Please check your internet connection."
+        FirebaseFirestoreException.Code.DEADLINE_EXCEEDED ->
+            "Request timed out. Please try again."
+        FirebaseFirestoreException.Code.RESOURCE_EXHAUSTED ->
+            "Service is busy right now. Please try again in a moment."
+        else ->
+            "Unable to sync cloud data right now. Please try again."
+    }
+}
+
 fun handleFirestoreError(
     exception: Throwable,
     operationType: OperationType,
@@ -26,32 +62,16 @@ fun handleFirestoreError(
         ?: causes.firstOrNull { it !is CancellationException }
         ?: exception
 
-    val auth = FirebaseAuth.getInstance()
-    val currentUser = auth.currentUser
+    val currentUser = runCatching { FirebaseAuth.getInstance().currentUser }.getOrNull()
+    val providerIds = currentUser?.providerData?.map { it.providerId } ?: emptyList()
 
-    val providerInfoList = currentUser?.providerData?.map { provider ->
-        JSONObject().apply {
-            put("providerId", provider.providerId)
-            put("email", provider.email)
-        }
-    } ?: emptyList()
-
-    val authInfoJson = JSONObject().apply {
-        put("userId", currentUser?.uid)
-        put("email", currentUser?.email)
-        put("emailVerified", currentUser?.isEmailVerified)
-        put("tenantId", currentUser?.tenantId)
-        put("providerInfo", JSONArray(providerInfoList))
-    }
-
-    val errorInfoJson = JSONObject().apply {
-        put("error", rootError.message ?: rootError.toString())
-        put("operationType", operationType.value)
-        put("path", path)
-        put("authInfo", authInfoJson)
-    }
-
-    val jsonString = errorInfoJson.toString()
-    Log.e("FirestoreError", "Firestore Error: $jsonString")
-    return jsonString
+    val diagnosticJson = formatSafeFirestoreDiagnostic(
+        rootError = rootError,
+        operationType = operationType,
+        path = path,
+        isSignedIn = currentUser != null,
+        providerIds = providerIds
+    )
+    Log.e("FirestoreError", "Firestore Error: $diagnosticJson")
+    return toUserSafeFirestoreMessage(rootError)
 }

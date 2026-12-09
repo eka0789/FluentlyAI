@@ -17,7 +17,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -406,7 +406,10 @@ fun HomeScreen(
                 }
             }
         } else {
-            items(recentSessions.take(4), key = { it.id.ifBlank { it.title + it.createdAt } }) { session ->
+            itemsIndexed(
+                recentSessions.take(4),
+                key = { index, session -> session.id.ifBlank { "session_${index}_${session.title}" } }
+            ) { _, session ->
                 Card(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(16.dp),

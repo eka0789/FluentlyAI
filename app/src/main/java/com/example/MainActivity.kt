@@ -11,14 +11,14 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.MenuBook
+import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Insights
-import androidx.compose.material.icons.outlined.MenuBook
 import androidx.compose.material.icons.outlined.MicNone
 import androidx.compose.material.icons.outlined.PersonOutline
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Insights
-import androidx.compose.material.icons.rounded.MenuBook
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material3.CircularProgressIndicator
@@ -41,12 +41,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.auth.authStateFlow
 import com.example.core.configureAppCheck
+import com.example.core.isFirebaseConfigured
 import com.example.data.model.UserProfile
+import com.example.data.repository.FluentlyFirestoreRepository
 import com.example.ui.screens.AuthScreen
 import com.example.ui.screens.HomeScreen
 import com.example.ui.screens.LearnHubScreen
@@ -85,20 +88,35 @@ private enum class MainTab(
 ) {
     HOME("Home", Icons.Rounded.Home, Icons.Outlined.Home),
     PRACTICE("Practice", Icons.Rounded.Mic, Icons.Outlined.MicNone),
-    LEARN("Learn", Icons.Rounded.MenuBook, Icons.Outlined.MenuBook),
+    LEARN("Learn", Icons.AutoMirrored.Rounded.MenuBook, Icons.AutoMirrored.Outlined.MenuBook),
     PROGRESS("Progress", Icons.Rounded.Insights, Icons.Outlined.Insights),
     PROFILE("Profile", Icons.Rounded.Person, Icons.Outlined.PersonOutline)
 }
 
 @Composable
 private fun FluentlyRootApp() {
+    val context = LocalContext.current
+    val firebaseConfigured = remember(context) { isFirebaseConfigured(context) }
+    if (!firebaseConfigured) {
+        FluentlyAiTheme(darkTheme = true) {
+            AuthScreen(
+                onAuthSuccess = {},
+                firebaseConfigured = false
+            )
+        }
+        return
+    }
+
     val auth = Firebase.auth
     val currentUser by auth.authStateFlow().collectAsStateWithLifecycle(initialValue = auth.currentUser)
 
     val user = currentUser
     if (user == null) {
         FluentlyAiTheme(darkTheme = true) {
-            AuthScreen(onAuthSuccess = { /* authStateFlow updates automatically */ })
+            AuthScreen(
+                onAuthSuccess = { /* authStateFlow updates automatically */ },
+                firebaseConfigured = true
+            )
         }
     } else {
         // Key composition & ViewModel strictly by user.uid for multi-account isolation
@@ -151,7 +169,8 @@ private fun AuthenticatedFluentlyShell(user: FirebaseUser) {
                     sessionsState = sessionsState,
                     vocabState = vocabState,
                     dailyState = dailyState,
-                    actionToast = actionToast ?: pState.message
+                    actionToast = actionToast,
+                    profileError = pState.message
                 )
             }
 
@@ -170,7 +189,8 @@ private fun AuthenticatedFluentlyShell(user: FirebaseUser) {
                         sessionsState = sessionsState,
                         vocabState = vocabState,
                         dailyState = dailyState,
-                        actionToast = actionToast
+                        actionToast = actionToast,
+                        profileError = null
                     )
                 }
             }
@@ -185,7 +205,8 @@ private fun FluentlyMainScaffold(
     sessionsState: DataUiState<List<com.example.data.model.PracticeSession>>,
     vocabState: DataUiState<List<com.example.data.model.VocabularyItem>>,
     dailyState: DataUiState<List<com.example.data.model.DailyActivity>>,
-    actionToast: String?
+    actionToast: String?,
+    profileError: String?
 ) {
     var selectedTab by remember { mutableStateOf(MainTab.HOME) }
     var practiceSubTab by remember { mutableStateOf(PracticeSubTab.VOICE) }
@@ -199,6 +220,12 @@ private fun FluentlyMainScaffold(
         }
     }
 
+    LaunchedEffect(profileError) {
+        if (!profileError.isNullOrBlank()) {
+            snackbarHostState.showSnackbar(profileError)
+        }
+    }
+
     // Back button from non-Home tabs smoothly returns to Home
     BackHandler(enabled = selectedTab != MainTab.HOME) {
         selectedTab = MainTab.HOME
@@ -207,7 +234,7 @@ private fun FluentlyMainScaffold(
     val sessions = (sessionsState as? DataUiState.Success)?.data ?: emptyList()
     val vocabList = (vocabState as? DataUiState.Success)?.data ?: emptyList()
     val dailyList = (dailyState as? DataUiState.Success)?.data ?: emptyList()
-    val todayActivity = dailyList.lastOrNull()
+    val todayActivity = FluentlyFirestoreRepository.findTodayActivity(dailyList, viewModel.todayDateKey())
 
     Scaffold(
         modifier = Modifier.fillMaxSize(),

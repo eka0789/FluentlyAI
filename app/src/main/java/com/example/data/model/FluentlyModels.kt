@@ -108,7 +108,7 @@ data class UserProfile(
     val dailyGoalMinutes: Long = 15L,
     val totalSpeakingMinutes: Long = 0L,
     val totalSessions: Long = 0L,
-    val streakDays: Long = 1L,
+    val streakDays: Long = 0L,
     val confidenceScore: Long = 60L,
     val fluencyScore: Long = 65L,
     val grammarScore: Long = 65L,

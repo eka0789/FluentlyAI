@@ -27,6 +27,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.AspectRatio
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.BookmarkAdd
@@ -36,7 +37,6 @@ import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.MicOff
 import androidx.compose.material.icons.rounded.SlowMotionVideo
-import androidx.compose.material.icons.rounded.VolumeUp
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -51,6 +51,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -82,6 +83,7 @@ import com.example.ui.theme.SoftViolet
 import com.example.ui.theme.WarmAmber
 import com.example.ui.viewmodel.FluentlyViewModel
 import com.example.ui.viewmodel.ImageGenUiState
+import java.util.Locale
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -100,8 +102,7 @@ fun ThinkInEnglishStudioScreen(
     ) { granted ->
         if (granted) {
             viewModel.speechController.startListening(accent) { spoken ->
-                val combined = if (state.userResponseText.isBlank()) spoken else "${state.userResponseText} $spoken"
-                viewModel.updateThinkUserResponse(combined)
+                viewModel.appendThinkUserResponse(spoken)
             }
         }
     }
@@ -117,11 +118,16 @@ fun ThinkInEnglishStudioScreen(
         ) == PackageManager.PERMISSION_GRANTED
         if (granted) {
             viewModel.speechController.startListening(accent) { spoken ->
-                val combined = if (state.userResponseText.isBlank()) spoken else "${state.userResponseText} $spoken"
-                viewModel.updateThinkUserResponse(combined)
+                viewModel.appendThinkUserResponse(spoken)
             }
         } else {
             audioPermLauncher.launch(Manifest.permission.RECORD_AUDIO)
+        }
+    }
+
+    DisposableEffect(Unit) {
+        onDispose {
+            viewModel.speechController.stopListening()
         }
     }
 
@@ -475,7 +481,7 @@ fun ThinkInEnglishStudioScreen(
                             AssistChip(
                                 onClick = { viewModel.speakText(result.tutorReply) },
                                 label = { Text("Listen") },
-                                leadingIcon = { Icon(Icons.Rounded.VolumeUp, null, Modifier.size(16.dp)) }
+                                leadingIcon = { Icon(Icons.AutoMirrored.Rounded.VolumeUp, null, Modifier.size(16.dp)) }
                             )
                         }
                         Text(result.tutorReply, style = MaterialTheme.typography.bodyMedium)
@@ -542,6 +548,12 @@ fun PronunciationCoachScreen(
             }
         } else {
             audioPermLauncher.launch(Manifest.permission.RECORD_AUDIO)
+        }
+    }
+
+    DisposableEffect(Unit) {
+        onDispose {
+            viewModel.speechController.stopListening()
         }
     }
 
@@ -644,9 +656,9 @@ fun PronunciationCoachScreen(
                     ) {
                         drill.stressWords.forEach { w ->
                             AssistChip(
-                                onClick = { viewModel.speakText(w, speedOverride = 0.8f) },
+                                onClick = { viewModel.speakText(w.lowercase(Locale.US), speedOverride = 0.8f) },
                                 label = { Text(w) },
-                                leadingIcon = { Icon(Icons.Rounded.VolumeUp, null, Modifier.size(14.dp)) }
+                                leadingIcon = { Icon(Icons.AutoMirrored.Rounded.VolumeUp, null, Modifier.size(14.dp)) }
                             )
                         }
                     }
@@ -669,7 +681,7 @@ fun PronunciationCoachScreen(
                             modifier = Modifier.weight(1f),
                             shape = RoundedCornerShape(12.dp)
                         ) {
-                            Icon(Icons.Rounded.VolumeUp, null, modifier = Modifier.size(18.dp))
+                            Icon(Icons.AutoMirrored.Rounded.VolumeUp, null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(6.dp))
                             Text("Natural (${accent.shortLabel})")
                         }

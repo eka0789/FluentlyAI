@@ -2,6 +2,7 @@ package com.example.data.ai
 
 import android.graphics.Bitmap
 import android.util.Log
+import androidx.core.graphics.scale
 import com.example.data.model.AssessmentResult
 import com.example.data.model.CefrLevel
 import com.example.data.model.CorrectionMode
@@ -37,6 +38,7 @@ import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withTimeout
+import org.json.JSONException
 import org.json.JSONObject
 
 private const val TAG = "FluentlyAiService"
@@ -444,25 +446,7 @@ class FluentlyAiService {
             )
         }
         val rawJson = streamJsonWithFallback(primaryListeningModel, fallbackListeningModel, prompt)
-        val obj = JSONObject(rawJson)
-        val optionsArr = obj.getJSONArray("options")
-        val options = (0 until optionsArr.length()).map { optionsArr.getString(it) }
-        val phrasesArr = obj.optJSONArray("keyPhrases")
-        val phrases = if (phrasesArr != null) {
-            (0 until phrasesArr.length()).map { phrasesArr.getString(it) }
-        } else {
-            emptyList()
-        }
-        return ListeningExercise(
-            title = obj.getString("title"),
-            accent = accent,
-            cefrLevel = cefrLevel.code,
-            script = obj.getString("script"),
-            comprehensionQuestion = obj.getString("comprehensionQuestion"),
-            options = options,
-            correctOptionIndex = obj.optInt("correctOptionIndex", 0).coerceIn(0, (options.size - 1).coerceAtLeast(0)),
-            keyPhrases = phrases
-        )
+        return parseListeningExercise(rawJson, cefrLevel, accent)
     }
 
     // --- 6. CEFR PLACEMENT ASSESSMENT ---
@@ -485,18 +469,7 @@ class FluentlyAiService {
             )
         }
         val rawJson = streamJsonWithFallback(primaryAssessmentModel, fallbackAssessmentModel, prompt)
-        val obj = JSONObject(rawJson)
-        val strengthsArr = obj.getJSONArray("strengths")
-        val focusArr = obj.getJSONArray("focusAreas")
-        return AssessmentResult(
-            estimatedCefr = CefrLevel.fromCode(obj.getString("estimatedCefr")),
-            fluencyScore = obj.optInt("fluencyScore", 65).coerceIn(0, 100),
-            grammarScore = obj.optInt("grammarScore", 65).coerceIn(0, 100),
-            vocabularyScore = obj.optInt("vocabularyScore", 65).coerceIn(0, 100),
-            strengths = (0 until strengthsArr.length()).map { strengthsArr.getString(it) },
-            focusAreas = (0 until focusArr.length()).map { focusArr.getString(it) },
-            recommendedGoal = obj.optString("recommendedGoal", "Build daily speaking confidence")
-        )
+        return parseAssessmentResult(rawJson)
     }
 
     // --- 7. AI VOCABULARY PACK GENERATOR ---
@@ -514,35 +487,63 @@ class FluentlyAiService {
             )
         }
         val rawJson = streamJsonWithFallback(primaryVocabModel, fallbackVocabModel, prompt)
-        val obj = JSONObject(rawJson)
-        val arr = obj.getJSONArray("items")
-        return (0 until arr.length()).map { i -> parseVocabObject(arr.getJSONObject(i)) }
+        return parseVocabularyPack(rawJson)
     }
 
     // --- JSON PARSERS ---
 
-    private fun parseTutorTurnResult(rawJson: String, originalSentence: String): TutorTurnResult {
-        val obj = JSONObject(rawJson)
+    internal fun extractJsonObject(raw: String): JSONObject {
+        val trimmed = raw.trim()
+        if (trimmed.isEmpty()) {
+            throw IllegalStateException("AI response was empty.")
+        }
+        val withoutFences = trimmed
+            .removePrefix("```json")
+            .removePrefix("```JSON")
+            .removePrefix("```")
+            .removeSuffix("```")
+            .trim()
+        val start = withoutFences.indexOf('{')
+        val end = withoutFences.lastIndexOf('}')
+        if (start < 0 || end <= start) {
+            throw IllegalStateException("AI response was not valid JSON.")
+        }
+        val jsonSlice = withoutFences.substring(start, end + 1)
+        return try {
+            JSONObject(jsonSlice)
+        } catch (e: JSONException) {
+            throw IllegalStateException("AI response was not valid JSON.", e)
+        }
+    }
+
+    internal fun parseTutorTurnResult(rawJson: String, originalSentence: String): TutorTurnResult {
+        val obj = extractJsonObject(rawJson)
         val difficultArr = obj.optJSONArray("difficultWords")
         val difficultWords = if (difficultArr != null) {
-            (0 until difficultArr.length()).map { difficultArr.getString(it) }
+            (0 until difficultArr.length())
+                .map { difficultArr.optString(it).trim() }
+                .filter { it.isNotEmpty() }
         } else {
             emptyList()
         }
         val vocabArr = obj.optJSONArray("suggestedVocab")
         val suggestedVocab = if (vocabArr != null) {
-            (0 until vocabArr.length()).map { parseVocabObject(vocabArr.getJSONObject(it)) }
+            (0 until vocabArr.length())
+                .mapNotNull { idx -> vocabArr.optJSONObject(idx)?.let(::parseVocabObject) }
+                .filter { it.word.isNotBlank() }
         } else {
             emptyList()
         }
+        val tutorReply = obj.optString("tutorReply", "").trim()
+            .ifBlank { "Let's keep practicing—could you tell me a bit more about that?" }
 
         return TutorTurnResult(
-            tutorReply = obj.getString("tutorReply"),
+            tutorReply = tutorReply,
             grammarFeedback = GrammarFeedback(
                 hasIssues = obj.optBoolean("hasGrammarIssues", false),
                 originalSentence = originalSentence,
-                correctedSentence = obj.optString("correctedSentence", originalSentence),
-                naturalExpression = obj.optString("naturalExpression", originalSentence),
+                correctedSentence = obj.optString("correctedSentence", originalSentence).ifBlank { originalSentence },
+                naturalExpression = obj.optString("naturalExpression", originalSentence).ifBlank { originalSentence },
                 explanation = obj.optString("grammarExplanation", "")
             ),
             pronunciationEstimate = PronunciationEstimate(
@@ -559,21 +560,103 @@ class FluentlyAiService {
         )
     }
 
+    internal fun parseListeningExercise(
+        rawJson: String,
+        cefrLevel: CefrLevel,
+        accent: EnglishAccent
+    ): ListeningExercise {
+        val obj = extractJsonObject(rawJson)
+        val optionsArr = obj.optJSONArray("options")
+        val options = if (optionsArr != null) {
+            (0 until optionsArr.length())
+                .map { optionsArr.optString(it).trim() }
+                .filter { it.isNotEmpty() }
+        } else {
+            emptyList()
+        }
+        if (options.size < 2) {
+            throw IllegalStateException("Listening exercise returned incomplete options.")
+        }
+        val script = obj.optString("script", "").trim()
+        if (script.isEmpty()) {
+            throw IllegalStateException("Listening exercise returned an empty script.")
+        }
+        val phrasesArr = obj.optJSONArray("keyPhrases")
+        val phrases = if (phrasesArr != null) {
+            (0 until phrasesArr.length())
+                .map { phrasesArr.optString(it).trim() }
+                .filter { it.isNotEmpty() }
+        } else {
+            emptyList()
+        }
+        return ListeningExercise(
+            title = obj.optString("title", "").trim().ifBlank { "Everyday Listening Practice" },
+            accent = accent,
+            cefrLevel = cefrLevel.code,
+            script = script,
+            comprehensionQuestion = obj.optString("comprehensionQuestion", "").trim()
+                .ifBlank { "What is the main point of this audio clip?" },
+            options = options,
+            correctOptionIndex = obj.optInt("correctOptionIndex", 0).coerceIn(0, options.lastIndex),
+            keyPhrases = phrases
+        )
+    }
+
+    internal fun parseAssessmentResult(rawJson: String): AssessmentResult {
+        val obj = extractJsonObject(rawJson)
+        val strengthsArr = obj.optJSONArray("strengths")
+        val strengths = if (strengthsArr != null) {
+            (0 until strengthsArr.length())
+                .map { strengthsArr.optString(it).trim() }
+                .filter { it.isNotEmpty() }
+        } else {
+            emptyList()
+        }
+        val focusArr = obj.optJSONArray("focusAreas")
+        val focusAreas = if (focusArr != null) {
+            (0 until focusArr.length())
+                .map { focusArr.optString(it).trim() }
+                .filter { it.isNotEmpty() }
+        } else {
+            emptyList()
+        }
+        return AssessmentResult(
+            estimatedCefr = CefrLevel.fromCode(obj.optString("estimatedCefr", "B1")),
+            fluencyScore = obj.optInt("fluencyScore", 65).coerceIn(0, 100),
+            grammarScore = obj.optInt("grammarScore", 65).coerceIn(0, 100),
+            vocabularyScore = obj.optInt("vocabularyScore", 65).coerceIn(0, 100),
+            strengths = strengths,
+            focusAreas = focusAreas,
+            recommendedGoal = obj.optString("recommendedGoal", "Build daily speaking confidence")
+                .ifBlank { "Build daily speaking confidence" }
+        )
+    }
+
+    internal fun parseVocabularyPack(rawJson: String): List<SuggestedVocab> {
+        val obj = extractJsonObject(rawJson)
+        val arr = obj.optJSONArray("items") ?: return emptyList()
+        return (0 until arr.length())
+            .mapNotNull { i -> arr.optJSONObject(i)?.let(::parseVocabObject) }
+            .filter { it.word.isNotBlank() }
+    }
+
     private fun parseVocabObject(v: JSONObject): SuggestedVocab {
         val synArr = v.optJSONArray("synonyms")
         val syns = if (synArr != null) {
-            (0 until synArr.length()).map { synArr.getString(it) }
+            (0 until synArr.length())
+                .map { synArr.optString(it).trim() }
+                .filter { it.isNotEmpty() }
         } else {
             emptyList()
         }
         return SuggestedVocab(
-            word = v.optString("word", ""),
-            meaningEn = v.optString("meaningEn", ""),
-            meaningId = v.optString("meaningId", ""),
-            exampleSentence = v.optString("exampleSentence", ""),
-            ipa = v.optString("ipa", ""),
+            word = v.optString("word", "").trim(),
+            meaningEn = v.optString("meaningEn", "").trim(),
+            meaningId = v.optString("meaningId", "").trim(),
+            exampleSentence = v.optString("exampleSentence", "").trim(),
+            ipa = v.optString("ipa", "").trim(),
             synonyms = syns,
-            cefrLevel = v.optString("cefrLevel", "B1")
+            cefrLevel = CefrLevel.fromCode(v.optString("cefrLevel", "B1")).code
         )
     }
 
@@ -581,11 +664,9 @@ class FluentlyAiService {
         val maxDim = maxOf(source.width, source.height)
         if (maxDim <= maxEdge) return source
         val scale = maxEdge.toFloat() / maxDim.toFloat()
-        return Bitmap.createScaledBitmap(
-            source,
+        return source.scale(
             (source.width * scale).toInt().coerceAtLeast(1),
-            (source.height * scale).toInt().coerceAtLeast(1),
-            true
+            (source.height * scale).toInt().coerceAtLeast(1)
         )
     }
 }

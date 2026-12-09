@@ -26,6 +26,7 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.tasks.await
 import java.text.SimpleDateFormat
+import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 
@@ -48,10 +49,7 @@ class FluentlyFirestoreRepository(
         return uid
     }
 
-    fun todayDateKey(): String {
-        val formatter = SimpleDateFormat("yyyy-MM-dd", Locale.US)
-        return formatter.format(Date())
-    }
+    fun todayDateKey(): String = Companion.todayDateKey()
 
     // --- USER PROFILE ---
 
@@ -112,7 +110,7 @@ class FluentlyFirestoreRepository(
                     put("dailyGoalMinutes", 15L)
                     put("totalSpeakingMinutes", 0L)
                     put("totalSessions", 0L)
-                    put("streakDays", 1L)
+                    put("streakDays", 0L)
                     put("confidenceScore", 60L)
                     put("fluencyScore", 65L)
                     put("grammarScore", 65L)
@@ -138,7 +136,11 @@ class FluentlyFirestoreRepository(
         val path = "users/$userId"
         return try {
             val uid = requireSignedInUid(userId)
-            val payload = updates.toMutableMap().apply {
+            val sanitized = sanitizePreferenceUpdates(updates)
+            if (sanitized.isEmpty()) {
+                return Result.failure(IllegalArgumentException("No valid preference fields provided."))
+            }
+            val payload = sanitized.toMutableMap().apply {
                 put("updatedAt", FieldValue.serverTimestamp())
             }
             db.collection("users").document(uid).update(payload).await()
@@ -164,24 +166,29 @@ class FluentlyFirestoreRepository(
         return try {
             val uid = requireSignedInUid(userId)
             val today = todayDateKey()
-            val newSessions = currentProfile.totalSessions + 1L
-            val newMinutes = currentProfile.totalSpeakingMinutes + addedMinutes.coerceAtLeast(1L)
-            val newStreak = if (currentProfile.lastPracticeDate == today) {
-                currentProfile.streakDays.coerceAtLeast(1L)
-            } else {
-                currentProfile.streakDays + 1L
-            }
+            val clampedAddedMins = addedMinutes.coerceIn(1L, 300L)
+            val clampedFluency = fluencyScore.toLong().coerceIn(0L, 100L)
+            val clampedGrammar = grammarScore.toLong().coerceIn(0L, 100L)
+            val clampedPron = pronunciationScore.toLong().coerceIn(0L, 100L)
+
+            val newSessions = (currentProfile.totalSessions.coerceAtLeast(0L) + 1L).coerceAtMost(100_000L)
+            val newMinutes = (currentProfile.totalSpeakingMinutes.coerceAtLeast(0L) + clampedAddedMins).coerceAtMost(1_000_000L)
+            val newStreak = computeNextStreak(
+                lastPracticeDate = currentProfile.lastPracticeDate,
+                currentStreakDays = currentProfile.streakDays,
+                todayDateKey = today
+            )
 
             // Running weighted average so objective progress reflects real performance
-            val blendedFluency = if (currentProfile.totalSessions == 0L) fluencyScore.toLong()
-            else ((currentProfile.fluencyScore * 3 + fluencyScore) / 4).coerceIn(0L, 100L)
-            val blendedGrammar = if (currentProfile.totalSessions == 0L) grammarScore.toLong()
-            else ((currentProfile.grammarScore * 3 + grammarScore) / 4).coerceIn(0L, 100L)
-            val blendedPron = if (currentProfile.totalSessions == 0L) pronunciationScore.toLong()
-            else ((currentProfile.pronunciationScore * 3 + pronunciationScore) / 4).coerceIn(0L, 100L)
+            val blendedFluency = if (currentProfile.totalSessions <= 0L) clampedFluency
+            else ((currentProfile.fluencyScore * 3 + clampedFluency) / 4).coerceIn(0L, 100L)
+            val blendedGrammar = if (currentProfile.totalSessions <= 0L) clampedGrammar
+            else ((currentProfile.grammarScore * 3 + clampedGrammar) / 4).coerceIn(0L, 100L)
+            val blendedPron = if (currentProfile.totalSessions <= 0L) clampedPron
+            else ((currentProfile.pronunciationScore * 3 + clampedPron) / 4).coerceIn(0L, 100L)
 
             val profileUpdates = buildMap<String, Any> {
-                if (updatedCefr != null && updatedCefr in setOf("A1", "A2", "B1", "B2", "C1", "C2")) {
+                if (updatedCefr != null && updatedCefr in VALID_CEFR_CODES) {
                     put("cefrLevel", updatedCefr)
                 }
                 put("totalSpeakingMinutes", newMinutes)
@@ -200,14 +207,26 @@ class FluentlyFirestoreRepository(
                 .collection("daily_activity").document(today)
             val daySnap = dayRef.get().await()
             if (daySnap.exists()) {
-                val existingMins = (daySnap.getLong("speakingMinutes") ?: 0L)
-                val existingSess = (daySnap.getLong("sessionsCompleted") ?: 0L)
+                val existingMins = (daySnap.getLong("speakingMinutes") ?: 0L).coerceAtLeast(0L)
+                val existingSess = (daySnap.getLong("sessionsCompleted") ?: 0L).coerceAtLeast(0L)
+                val prevFluency = (daySnap.getLong("fluencyScore") ?: clampedFluency).coerceIn(0L, 100L)
+                val prevGrammar = (daySnap.getLong("grammarScore") ?: clampedGrammar).coerceIn(0L, 100L)
+                val avgDailyFluency = if (existingSess > 0L) {
+                    ((prevFluency * existingSess + clampedFluency) / (existingSess + 1L)).coerceIn(0L, 100L)
+                } else {
+                    clampedFluency
+                }
+                val avgDailyGrammar = if (existingSess > 0L) {
+                    ((prevGrammar * existingSess + clampedGrammar) / (existingSess + 1L)).coerceIn(0L, 100L)
+                } else {
+                    clampedGrammar
+                }
                 dayRef.update(
                     mapOf(
-                        "speakingMinutes" to (existingMins + addedMinutes.coerceAtLeast(1L)).coerceAtMost(1440L),
+                        "speakingMinutes" to (existingMins + clampedAddedMins).coerceAtMost(1440L),
                         "sessionsCompleted" to (existingSess + 1L).coerceAtMost(500L),
-                        "fluencyScore" to fluencyScore.toLong().coerceIn(0L, 100L),
-                        "grammarScore" to grammarScore.toLong().coerceIn(0L, 100L),
+                        "fluencyScore" to avgDailyFluency,
+                        "grammarScore" to avgDailyGrammar,
                         "updatedAt" to FieldValue.serverTimestamp()
                     )
                 ).await()
@@ -216,11 +235,11 @@ class FluentlyFirestoreRepository(
                     mapOf(
                         "userId" to uid,
                         "dateKey" to today,
-                        "speakingMinutes" to addedMinutes.coerceIn(1L, 1440L),
+                        "speakingMinutes" to clampedAddedMins.coerceIn(1L, 1440L),
                         "sessionsCompleted" to 1L,
                         "vocabReviewed" to 0L,
-                        "fluencyScore" to fluencyScore.toLong().coerceIn(0L, 100L),
-                        "grammarScore" to grammarScore.toLong().coerceIn(0L, 100L),
+                        "fluencyScore" to clampedFluency,
+                        "grammarScore" to clampedGrammar,
                         "createdAt" to FieldValue.serverTimestamp(),
                         "updatedAt" to FieldValue.serverTimestamp()
                     )
@@ -544,5 +563,107 @@ class FluentlyFirestoreRepository(
                     throw error
                 }
         )
+    }
+
+    companion object {
+        private val VALID_CEFR_CODES = setOf("A1", "A2", "B1", "B2", "C1", "C2")
+        private val VALID_ACCENT_CODES = setOf("US", "UK", "AU")
+        private val VALID_CORRECTION_MODES = setOf("GENTLE", "STRICT")
+
+        internal val ALLOWED_PREFERENCE_KEYS = setOf(
+            "displayName",
+            "cefrLevel",
+            "targetGoal",
+            "preferredAccent",
+            "correctionMode",
+            "speakingSpeed",
+            "indonesianHelpEnabled",
+            "darkThemeEnabled",
+            "onboardingCompleted",
+            "dailyGoalMinutes",
+            "confidenceScore"
+        )
+
+        fun todayDateKey(nowMs: Long = System.currentTimeMillis()): String {
+            val formatter = SimpleDateFormat("yyyy-MM-dd", Locale.US)
+            return formatter.format(Date(nowMs))
+        }
+
+        fun computeNextStreak(
+            lastPracticeDate: String,
+            currentStreakDays: Long,
+            todayDateKey: String = todayDateKey()
+        ): Long {
+            val trimmedLast = lastPracticeDate.trim()
+            if (trimmedLast == todayDateKey) {
+                return currentStreakDays.coerceIn(1L, 10_000L)
+            }
+            val formatter = SimpleDateFormat("yyyy-MM-dd", Locale.US).apply {
+                isLenient = false
+            }
+            val yesterdayKey = runCatching {
+                val parsedToday = formatter.parse(todayDateKey) ?: return@runCatching null
+                val cal = Calendar.getInstance(Locale.US).apply {
+                    time = parsedToday
+                    add(Calendar.DAY_OF_YEAR, -1)
+                }
+                formatter.format(cal.time)
+            }.getOrNull()
+
+            return if (yesterdayKey != null && trimmedLast == yesterdayKey) {
+                (currentStreakDays.coerceAtLeast(0L) + 1L).coerceAtMost(10_000L)
+            } else {
+                1L
+            }
+        }
+
+        fun findTodayActivity(
+            dailyActivity: List<DailyActivity>,
+            todayDateKey: String = todayDateKey()
+        ): DailyActivity? = dailyActivity.firstOrNull { it.dateKey == todayDateKey }
+
+        internal fun sanitizePreferenceUpdates(updates: Map<String, Any>): Map<String, Any> {
+            return buildMap {
+                updates.forEach { (key, value) ->
+                    if (key !in ALLOWED_PREFERENCE_KEYS) return@forEach
+                    when (key) {
+                        "displayName", "targetGoal" -> {
+                            val cleaned = (value as? String)?.trim()?.take(80)
+                            if (!cleaned.isNullOrBlank()) put(key, cleaned)
+                        }
+                        "cefrLevel" -> {
+                            val code = (value as? String)?.trim()?.uppercase(Locale.US)
+                            if (code in VALID_CEFR_CODES && code != null) put(key, code)
+                        }
+                        "preferredAccent" -> {
+                            val code = (value as? String)?.trim()?.uppercase(Locale.US)
+                            if (code in VALID_ACCENT_CODES && code != null) put(key, code)
+                        }
+                        "correctionMode" -> {
+                            val code = (value as? String)?.trim()?.uppercase(Locale.US)
+                            if (code in VALID_CORRECTION_MODES && code != null) put(key, code)
+                        }
+                        "speakingSpeed" -> {
+                            (value as? Number)?.toDouble()?.takeIf { it.isFinite() }?.let {
+                                put(key, it.coerceIn(0.5, 1.5))
+                            }
+                        }
+                        "dailyGoalMinutes" -> {
+                            (value as? Number)?.toLong()?.let {
+                                put(key, it.coerceIn(5L, 120L))
+                            }
+                        }
+                        "confidenceScore" -> {
+                            (value as? Number)?.toLong()?.let {
+                                put(key, it.coerceIn(0L, 100L))
+                            }
+                        }
+                        "indonesianHelpEnabled", "darkThemeEnabled", "onboardingCompleted" -> {
+                            if (value is Boolean) put(key, value)
+                        }
+                    }
+                }
+            }
+        }
     }
 }
