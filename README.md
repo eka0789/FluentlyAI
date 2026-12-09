@@ -62,6 +62,7 @@ The signed release APK is published on **[GitHub Releases](https://github.com/ek
 
 | Release | Artifact | Size | SHA-256 checksum |
 | :-- | :-- | --: | :-- |
+| **v1.0.1** | [`FluentlyAI-v1.0.1.apk`](https://github.com/eka0789/FluentlyAI/releases/download/v1.0.1/FluentlyAI-v1.0.1.apk) | 23.4 MB | `23fb10376b462b69b81c5dbcd7cc6ed43e7cb88a6df1fda71e0af245d468dbe0` |
 | **v1.0.0** | [`FluentlyAI-v1.0.0.apk`](https://github.com/eka0789/FluentlyAI/releases/download/v1.0.0/FluentlyAI-v1.0.0.apk) | 23.4 MB | `01340b9bd99052307b52e889c43e015ef6f04651d2ab61293fb34d9ddbe49927` |
 
 ### Minimum requirements
@@ -77,7 +78,7 @@ The signed release APK is published on **[GitHub Releases](https://github.com/ek
 
 ### Install (sideload)
 
-1. Download `FluentlyAI-v1.0.0.apk` from the [latest release](https://github.com/eka0789/FluentlyAI/releases/latest).
+1. Download `FluentlyAI-v1.0.1.apk` from the [latest release](https://github.com/eka0789/FluentlyAI/releases/latest).
 2. On the phone, allow installation from this source when prompted (**Settings → Apps → Special access → Install unknown apps**).
 3. Open the downloaded file and tap **Install**.
 4. Launch **Fluently AI**, sign in with Google, and complete the short CEFR onboarding.
@@ -85,8 +86,8 @@ The signed release APK is published on **[GitHub Releases](https://github.com/ek
 Verify the download before installing (optional but recommended):
 
 ```bash
-sha256sum FluentlyAI-v1.0.0.apk
-# 01340b9bd99052307b52e889c43e015ef6f04651d2ab61293fb34d9ddbe49927  FluentlyAI-v1.0.0.apk
+sha256sum FluentlyAI-v1.0.1.apk
+# 23fb10376b462b69b81c5dbcd7cc6ed43e7cb88a6df1fda71e0af245d468dbe0  FluentlyAI-v1.0.1.apk
 ```
 
 ---
